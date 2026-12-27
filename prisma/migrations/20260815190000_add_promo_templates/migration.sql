@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE `Promo` ADD COLUMN `badgeText` VARCHAR(191) NULL,
+    ADD COLUMN `bundleFreeCount` INTEGER NULL,
+    ADD COLUMN `bundlePayCount` INTEGER NULL,
+    ADD COLUMN `colorTheme` VARCHAR(191) NULL,
+    ADD COLUMN `discountType` ENUM('PERCENT', 'BUNDLE', 'FIXED_PRICE') NOT NULL DEFAULT 'PERCENT',
+    MODIFY `discountPercent` INTEGER NULL;

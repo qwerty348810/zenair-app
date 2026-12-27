@@ -1,0 +1,357 @@
+// Prisma schema — приложение ZenAir КП.
+// На Этапе 0 только Manager; остальные модели добавляем по мере этапов (см. PLAN.md).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  // Монтажник (Этап apps/installer, см. ARCHITECTURE.md — "Модель Job").
+  // Обычный логин под Manager-подобной моделью, без отдельной сущности
+  // Employee/PIN-входа. Ранг между CLIENT и MANAGER: доступ шире рядового
+  // CLIENT (видит адрес/телефон клиента по назначенным Job), но не
+  // администрирует заведение.
+  INSTALLER
+  MANAGER
+  ADMIN
+  SUPER_ADMIN
+}
+
+// Судьба выданного КП (см. Quote.status). SENT — выдано, но клиент ещё не
+// открывал ссылку; VIEWED ставит сама публичная страница при первом
+// открытии; ACCEPTED — клиент нажал «Принимаю» (или менеджер отметил за
+// него, если договорились по телефону); DECLINED отмечает только менеджер,
+// с причиной — клиенту кнопки «отказываюсь» не даём, отказ почти всегда
+// проговаривается голосом.
+enum QuoteStatus {
+  SENT
+  VIEWED
+  ACCEPTED
+  DECLINED
+}
+
+enum JobStatus {
+  ASSIGNED
+  EN_ROUTE
+  ON_SITE
+  DONE
+  CANCELLED
+}
+
+// Заведение (Этап 11.2, см. PLAN.md — «Заведения, роли, ПУ»). ПУ обслуживает
+// несколько независимых заведений, у каждого своё меню/лого/телефон/адрес.
+// isSyncSource — ровно одна строка помечена true: синк WooCommerce всегда
+// пишет в неё (сейчас это каталог ZenAir), остальные заведения заводятся
+// с пустым меню или копией каталога заведения-шаблона (см. PLAN.md).
+model Venue {
+  id           Int      @id @default(autoincrement())
+  name         String
+  logoUrl      String?
+  // Баннер заведения для КП (необязательный) — как logoUrl, один файл на
+  // заведение, а не библиотека баннеров. См. apps/web/src/lib/banners.ts —
+  // ещё один вариант выбора рядом с тремя готовыми пресетами, не замена им.
+  bannerUrl    String?
+  phone        String
+  address      String?
+  isSyncSource Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  managers Manager[]
+  products Product[]
+  jobs     Job[]
+  auditLogs AuditLog[]
+}
+
+model Manager {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  // PIN для входа с общего устройства (apps/terminal, см. ARCHITECTURE.md —
+  // "Терминал"). Хешируется тем же bcrypt, что и пароль (hashPassword/
+  // comparePassword в auth/password.ts, имя обманчиво общее, но работает для
+  // любой строки). Не уникален даже в рамках заведения — сотрудник сначала
+  // выбирает себя из списка на терминале (по имени/email), PIN проверяется
+  // только против его собственного хеша, как обычный пароль, а не как код
+  // для поиска владельца.
+  pin          String?
+  name         String?
+  role         Role     @default(MANAGER)
+  venueId      Int?
+  venue        Venue?   @relation(fields: [venueId], references: [id])
+  // Деактивация без удаления (см. PLAN.md, Этап 11.3, UsersPage) — учётка
+  // остаётся в базе (не рвёт FK на её Quote), но requireAuth должен
+  // отказывать неактивным.
+  active       Boolean  @default(true)
+  // Третий статус пользователя — «Удалён» (см. apps/pu/UsersPage.tsx, помимо
+  // «Активен»/«Отключён» на active). Инвариант держат оба PATCH-роута
+  // (.../active и .../status): deletedAt != null всегда подразумевает
+  // active = false, но не наоборот — «Отключён» это active=false,
+  // deletedAt=null. Само по себе deletedAt нигде не проверяется (auth
+  // по-прежнему смотрит только на active), это чисто UI-статус для списка.
+  deletedAt    DateTime?
+  createdAt    DateTime @default(now())
+  quotes       Quote[]
+  // Job, назначенные этому монтажнику (role INSTALLER). Именованная связь —
+  // единственная FK Job на Manager сейчас, но явное имя дешевле, чем потом
+  // разбираться, если у Job появится вторая связь на Manager (например,
+  // "кто назначил").
+  installerJobs Job[]   @relation("InstallerJobs")
+  pushSubscriptions PushSubscription[]
+  auditLogs     AuditLog[]
+  promos        Promo[]
+}
+
+// Аудит-лог чувствительных изменений (роль/деактивация пользователя,
+// настройки заведения, цены справочника монтажных работ, см.
+// ARCHITECTURE.md — «Аудит-лог»). venueId — заведение, КОТОРОГО КАСАЕТСЯ
+// действие (цель), не заведение самого actor — иначе ADMIN-правка чужого
+// заведения не попала бы в его вкладку логов. null — кросс-заведенческие
+// действия (например, правка общего справочника InstallationWork).
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int
+  actor      Manager  @relation(fields: [actorId], references: [id])
+  action     String
+  targetType String
+  targetId   Int
+  venueId    Int?
+  venue      Venue?   @relation(fields: [venueId], references: [id])
+  // { fieldName: { from, to } } — только реально изменившиеся поля.
+  changes    Json
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([venueId])
+  @@index([targetType, targetId])
+}
+
+// Web Push подписка одного браузера/устройства (см. push/router.ts,
+// ARCHITECTURE.md — «Push-уведомления»). Один Manager может иметь несколько
+// строк (телефон + планшет-терминал одновременно) — endpoint уникален сам
+// по себе (выдаётся push-сервисом браузера), поэтому это и есть естественный
+// первичный ключ для upsert при повторной подписке того же устройства.
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  managerId Int
+  manager   Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique @db.VarChar(500)
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([managerId])
+}
+
+// Синкается из WooCommerce (см. PLAN.md — "Данные WooCommerce"). attributes хранит
+// то, что показываем в карточке/КП, но не участвует в фильтрах на бэке: area,
+// noiseInner, inverter, minTemp, wifi, classEnergy, typeSystem, powerKw,
+// powerKwHeat.
+model Product {
+  id         Int      @id @default(autoincrement())
+  // Nullable (Этап 11.3): копии каталога при создании нового заведения
+  // (bulk-copy Product в новый venueId, см. PLAN.md — «гибрид с копированием
+  // шаблона») не могут делить wcId с оригинальным WooCommerce-товаром —
+  // у копий wcId просто null (MySQL допускает много NULL в unique-индексе).
+  // Синк (sync.ts) продолжает писать только в заведение-источник, где wcId
+  // всегда реальный.
+  wcId       Int?     @unique
+  sku        String?
+  name       String
+  brand      String
+  series     String?
+  price      Float
+  imageUrl   String?
+  attributes Json
+  active     Boolean  @default(true)
+  venueId    Int
+  venue      Venue    @relation(fields: [venueId], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  promos     Promo[]
+
+  @@index([brand, series])
+  @@index([venueId])
+}
+
+// Справочник монтажных работ (см. PLAN.md — "Дефолты монтажных работ").
+// isBase помечает единственную строку "Монтаж оборудования, базовый" — её
+// количество не выбирается вручную, а считается на фронте как сумма
+// количеств добавленных кондиционеров (см. формулу итога в PLAN.md).
+model InstallationWork {
+  id           Int     @id @default(autoincrement())
+  code         String  @unique
+  title        String
+  defaultPrice Float
+  isBase       Boolean @default(false)
+  sortOrder    Int
+}
+
+// Заказчик КП. С 2026-09-22 повторные обращения склеиваются по
+// нормализованному телефону (phoneKey) в пределах заведения — до этого один
+// человек заводился заново на каждое КП, и история по нему нигде не
+// собиралась (см. PROGRESS.md, Этап 6 и карточку клиента).
+// Названа Customer (не Client), т.к. с Этапом 11 роль CLIENT — это внутренний
+// сотрудник заведения, а не тот, кому выдаётся КП; совпадение имён с моделью
+// путало бы при чтении кода.
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  // Нормализованный телефон (только цифры, последние 9) — ключ склейки
+  // повторных обращений: один человек больше не заводится заново на каждое
+  // КП. Хранится отдельно от phone, потому что печатать надо ровно то, что
+  // ввёл менеджер, а искать — независимо от формата записи.
+  phoneKey  String?  @db.VarChar(16)
+  address   String?
+  // Внутренняя заметка менеджера («просил перезвонить после 18:00») — не
+  // выводится в печатном КП (QuoteDocument/QuoteDocumentPdf её не читают),
+  // видна только сотрудникам в apps/web. Привязана к этой записи Customer
+  // (одна на каждое КП, см. quotes/router.ts — дедупликации клиентов по
+  // телефону пока нет), не «едет» с человеком между визитами.
+  notes     String?
+  createdAt DateTime @default(now())
+  quotes    Quote[]
+  promos    Promo[]
+
+  @@index([phoneKey])
+}
+
+// Снепшот выданного КП — items/works хранят копию данных на момент печати
+// (название/цена/кол-во), а не ссылки на Product/InstallationWork, потому что
+// их цены меняются со временем, а выданное клиенту КП должно оставаться
+// воспроизводимым (см. PLAN.md, "Модель данных").
+model Quote {
+  id           Int      @id @default(autoincrement())
+  managerId    Int
+  manager      Manager  @relation(fields: [managerId], references: [id])
+  clientId     Int
+  client       Customer @relation(fields: [clientId], references: [id])
+  items        Json
+  works        Json
+  discount     Float
+  prepayment   Float
+  guarantee    Int
+  delivery     Int
+  dayWorks     Int
+  total        Float
+  // Снепшот заведения на момент печати (тот же принцип, что items/works) — не
+  // FK на Venue, т.к. заведение может быть позже переименовано/удалено, а уже
+  // выданный клиенту документ должен остаться воспроизводимым (см. PLAN.md).
+  venueName    String
+  venueLogoUrl String?
+  venuePhone   String
+  venueAddress String?
+  // Токен публичной ссылки /q/:token — КП можно отправить клиенту ссылкой, а
+  // не картинкой. Нужен именно случайный токен, а не id: по адресу с
+  // перебираемым номером чужое КП открывалось бы кому угодно. Nullable
+  // формально (старые строки заполняет миграция), на практике есть у всех.
+  publicToken  String?  @unique @db.VarChar(32)
+  status       QuoteStatus @default(SENT)
+  // Когда клиент впервые открыл ссылку. Обновляется один раз (дальше статус
+  // уже не SENT), чтобы каждое открытие не переписывало дату.
+  viewedAt     DateTime?
+  // Когда решение принято — «Принимаю» клиентом или отметка менеджера.
+  decidedAt    DateTime?
+  // Причина отказа, со слов менеджера. Только для DECLINED.
+  declineReason String?
+  createdAt    DateTime @default(now())
+  // Quote:Job = 1:1 (решено в ARCHITECTURE.md — не переусложняем до
+  // многоэтапного монтажа, пока такого кейса нет).
+  job          Job?
+
+  @@index([managerId])
+  @@index([clientId])
+}
+
+// Заявка на монтаж (apps/installer, см. ARCHITECTURE.md — "Модель Job").
+// Создаётся менеджером с уже выбранным монтажником одним действием — нет
+// отдельного статуса "неназначено". Данные по клиенту/технике не
+// дублируются, берутся через quote (тот же принцип, что и остальной снепшот
+// в Quote не дублирует Product).
+model Job {
+  id          Int       @id @default(autoincrement())
+  venueId     Int
+  venue       Venue     @relation(fields: [venueId], references: [id])
+  quoteId     Int       @unique
+  quote       Quote     @relation(fields: [quoteId], references: [id])
+  installerId Int
+  installer   Manager   @relation("InstallerJobs", fields: [installerId], references: [id])
+  status      JobStatus @default(ASSIGNED)
+  scheduledAt DateTime?
+  notes       String?
+  // Фото подтверждения монтажа — необязательное, не блокирует переход в
+  // DONE (см. jobs/router.ts): монтажник может приложить его вместе со
+  // сменой статуса на DONE через тот же POST /api/images/upload, что и
+  // логотип заведения, но это не обязательный шаг.
+  photoUrl    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([venueId])
+  @@index([installerId])
+}
+
+// Акция — альтернативный режим экрана HomePage (не КП, тогл в TopBar), для
+// одного товара со скидкой: менеджер вбивает название акции и % скидки,
+// печатает/шарит как отдельный документ (PromoDocument), тот же принцип
+// клиента, что у Quote. productSnapshot — копия name/imageUrl/price на
+// момент создания (тот же принцип, что items/works в Quote): цена товара в
+// каталоге может измениться, а уже выданный клиенту документ должен
+// оставаться воспроизводимым. productId nullable — на случай, если товар
+// потом удалят/деактивируют в каталоге (onDelete: SetNull, снепшот всё
+// равно остаётся читаемым).
+// Три готовых шаблона баннера акции (не свободный конструктор — см.
+// ARCHITECTURE.md/PROGRESS.md, редизайн «Акции» с шаблонами). PERCENT — то,
+// что было изначально (один товар + % скидки); BUNDLE — «N+M в подарок»
+// (напр. 2+1); FIXED_PRICE — новая цена без явного %.
+enum PromoDiscountType {
+  PERCENT
+  BUNDLE
+  FIXED_PRICE
+}
+
+model Promo {
+  id              Int               @id @default(autoincrement())
+  managerId       Int
+  manager         Manager           @relation(fields: [managerId], references: [id])
+  clientId        Int
+  client          Customer          @relation(fields: [clientId], references: [id])
+  productId       Int?
+  product         Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productSnapshot Json
+  title           String
+  discountType    PromoDiscountType @default(PERCENT)
+  // Только для PERCENT — опционально, т.к. BUNDLE/FIXED_PRICE его не
+  // используют (в отличие от старой версии, где было единственным типом).
+  discountPercent Int?
+  // Только для BUNDLE — «оплачивает N, получает M бесплатно».
+  bundlePayCount  Int?
+  bundleFreeCount Int?
+  // Кастомная надпись на бейдже баннера (напр. «Подарок»); пусто — берётся
+  // дефолт шаблона на фронте.
+  badgeText       String?
+  // id одной из пресетных цветовых схем баннера (apps/web/src/lib/promoTemplates.ts).
+  colorTheme      String?
+  // Своя фоновая фотография баннера (лайфстайл-фото товара в интерьере,
+  // загружается через POST /api/images/upload — тот же приём, что
+  // Venue.bannerUrl). Пусто — баннер рисуется на цветном фоне colorTheme.
+  heroImageUrl    String?
+  // Короткий подзаголовок под заголовком акции (необязательно).
+  description     String?
+  // Промокод для показа на баннере — просто текст, нигде не проверяется и
+  // не применяется автоматически (осознанное решение, см. PROGRESS.md).
+  promoCode       String?
+  priceOriginal   Int
+  priceDiscounted Int
+  createdAt       DateTime          @default(now())
+
+  @@index([managerId])
+  @@index([clientId])
+  @@index([productId])
+}

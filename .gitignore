@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.env
+*.log
+.vite/
+coverage/
+apps/web/playwright-report/
+apps/web/test-results/
+apps/api/uploads/
+.DS_Store
+NETWORK.md
+# Рабочие файлы сессий: внутренние документы, в репозиторий не входят
+PLAN.md
+PROGRESS.md
+ARCHITECTURE.md
+DEPLOY.md
+CLAUDE.md
+*.sql
+# Миграции Prisma — часть кода, а не дамп: без них сервер нечем накатывать
+# (на этом хосте migration.sql применяется руками, см. DEPLOY.md).
+!prisma/migrations/**/*.sql
+tmp/

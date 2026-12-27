@@ -1,0 +1,47 @@
+{
+  "name": "@zenair/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --external:express --external:cors --external:cookie-parser --external:@prisma/client --external:bcryptjs --external:jsonwebtoken --external:dotenv --external:zod --external:multer --external:web-push --external:mysql2 --external:helmet --external:express-rate-limit",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "seed:products": "tsx scripts/seed-products.ts",
+    "seed:installation-works": "tsx scripts/seed-installation-works.ts",
+    "seed:e2e-manager": "tsx scripts/seed-e2e-manager.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.18.0",
+    "@zenair/shared": "*",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^17.4.2",
+    "express": "^4.19.2",
+    "express-rate-limit": "^8.7.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.2.0",
+    "mysql2": "^3.11.0",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.2.0",
+    "@types/node": "^20.14.15",
+    "@types/supertest": "^6.0.2",
+    "@types/web-push": "^3.6.4",
+    "esbuild": "^0.23.1",
+    "supertest": "^7.0.0",
+    "tsx": "^4.17.0",
+    "vitest": "^2.0.5"
+  }
+}
