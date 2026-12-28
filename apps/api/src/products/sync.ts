@@ -2,6 +2,7 @@ import type { ProductAttributes } from '@zenair/shared';
 import { prisma } from '../prisma';
 import { wcGetPage } from '../wc/client';
 import { rawDeactivateProductsNotIn, rawUpdateProduct } from '../rawDb';
+import { decodeHtmlEntities } from './decodeEntities';
 import featureFamilies from './featureFamilies.json';
 
 const PER_PAGE = 50;
@@ -90,7 +91,7 @@ async function fetchFunctionTermIds(): Promise<Map<string, number>> {
     const { data, totalPages } = await wcGetPage<WcTerm[]>(
       `/products/attributes/${attribute.id}/terms?per_page=100&page=${page}&_fields=id,name`,
     );
-    for (const term of data) idByName.set(term.name, term.id);
+    for (const term of data) idByName.set(decodeHtmlEntities(term.name), term.id);
     if (page >= totalPages) break;
     page += 1;
   }
@@ -112,7 +113,8 @@ async function fetchAllProducts(): Promise<WcProduct[]> {
 }
 
 function attrOption(attrs: WcAttribute[], slug: string): string | undefined {
-  return attrs.find((a) => a.slug === slug)?.options[0];
+  const option = attrs.find((a) => a.slug === slug)?.options[0];
+  return option === undefined ? undefined : decodeHtmlEntities(option);
 }
 
 // «Мощность на обогрев, кВт» не заведена как глобальный WooCommerce-атрибут
@@ -122,14 +124,15 @@ function attrOption(attrs: WcAttribute[], slug: string): string | undefined {
 // точному тексту названия, как оно показано в таблице характеристик на
 // странице товара.
 function attrOptionByName(attrs: WcAttribute[], name: string): string | undefined {
-  return attrs.find((a) => a.name?.trim() === name)?.options[0];
+  const option = attrs.find((a) => a.name?.trim() === name)?.options[0];
+  return option === undefined ? undefined : decodeHtmlEntities(option);
 }
 
 // Мощность на охлаждение приходит не из атрибута, а из произвольного мета-поля
 // model_power_kw (см. «Данные WooCommerce» в PLAN.md).
 function metaString(meta: WcMeta[], key: string): string | undefined {
   const value = meta.find((m) => m.key === key)?.value;
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
+  return typeof value === 'string' && value.length > 0 ? decodeHtmlEntities(value) : undefined;
 }
 
 /** Характеристики, которые можно обновить без изменения цены и меню заведения. */
@@ -155,7 +158,9 @@ function isPreorder(product: WcProduct): boolean {
 // Ключи плиток конструктора, чьи функции есть у товара. Wi-Fi и инвертор сюда
 // не входят — это отдельные флаги wifi/inverter.
 function toFeatures(attrs: WcAttribute[], functionIdByName: Map<string, number>): string[] {
-  const options = attrs.find((a) => a.slug === FUNCTIONS_ATTR_SLUG)?.options ?? [];
+  // Опции декодируем так же, как ключи idByName, — иначе сущность в одной
+  // стороне и текст в другой сломали бы сопоставление.
+  const options = (attrs.find((a) => a.slug === FUNCTIONS_ATTR_SLUG)?.options ?? []).map(decodeHtmlEntities);
   const ids = new Set(options.map((name) => functionIdByName.get(name)).filter((id): id is number => id !== undefined));
   return Object.entries(featureFamilies as Record<string, number[]>)
     .filter(([, tileIds]) => tileIds.some((id) => ids.has(id)))
@@ -173,7 +178,7 @@ function toAttributes(product: WcProduct, functionIdByName: Map<string, number>)
     wifi: attrOption(attrs, 'pa_wi_fi') === 'Есть',
     classEnergy: attrOption(attrs, 'pa_class_energy'),
     typeSystem: attrOption(attrs, 'pa_type_system'),
-    ...(product.categories?.length ? { categories: product.categories.map((category) => category.name) } : {}),
+    ...(product.categories?.length ? { categories: product.categories.map((category) => decodeHtmlEntities(category.name)) } : {}),
     ...productDetailAttributes(product),
     // Только true — у обычных товаров ключа нет вовсе, JSON остаётся прежним.
     ...(isPreorder(product) ? { preorder: true } : {}),
@@ -227,9 +232,9 @@ export async function syncProductsFromWooCommerce(): Promise<SyncResult> {
     const brandLogoUrl = brandTerms.get(brandTerm.id)?.logoUrl ?? undefined;
     const data = {
       sku: product.sku || null,
-      name: product.name,
-      brand: brandTerm.name,
-      series: seriesTerm?.name ?? null,
+      name: decodeHtmlEntities(product.name),
+      brand: decodeHtmlEntities(brandTerm.name),
+      series: seriesTerm ? decodeHtmlEntities(seriesTerm.name) : null,
       price: Number(product.price) || 0,
       imageUrl: product.images?.[0]?.src ?? null,
       attributes: { ...toAttributes(product, functionIdByName), ...(brandLogoUrl ? { brandLogoUrl } : {}) },

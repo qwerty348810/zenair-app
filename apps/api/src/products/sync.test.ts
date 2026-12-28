@@ -107,6 +107,30 @@ describe('syncProductsFromWooCommerce', () => {
     expect(result).toMatchObject({ total: 2, upserted: 2, deactivated: 2 });
   });
 
+  it('HTML-сущности в названии, бренде и серии декодируются при синке', async () => {
+    wcProducts = [
+      wcProduct({
+        id: 100,
+        name: 'Cooper&amp;Hunter кассетный CHML&#8209;IC24RK',
+        brands: [
+          { id: 1, name: 'Cooper&amp;Hunter' },
+          { id: 2, name: 'Classic&amp;Slim' },
+        ],
+      }),
+    ];
+
+    await syncProductsFromWooCommerce();
+
+    expect(rawUpdateProduct).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        name: 'Cooper&Hunter кассетный CHML\u2011IC24RK',
+        brand: 'Cooper&Hunter',
+        series: 'Classic&Slim',
+      }),
+    );
+  });
+
   it('цена не указана (пустая или 0) — предзаказ; с ценой — флага нет', async () => {
     wcProducts = [
       wcProduct({ id: 100, price: '' }),
