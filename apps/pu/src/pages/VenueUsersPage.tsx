@@ -6,6 +6,7 @@ import {
   userStatusSchema,
   type AdminUser,
   type VenueUserCreateInput,
+  type VenueUserCreateFormValues,
   type UserStatus,
 } from '@zenair/shared';
 import { useAuth } from '../auth/AuthContext';
@@ -26,7 +27,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 // без выбора роли/заведения в форме (бэк проставляет их сам). Активность
 // переключается прямо в строке — это не «редактирование полей», поэтому
 // идёт через rowActions, а не через edit-конфиг движка.
-const config: CrudConfig<AdminUser, VenueUserCreateInput> = {
+const config: CrudConfig<AdminUser, VenueUserCreateFormValues, VenueUserCreateInput> = {
   title: 'Сотрудники',
   queryKey: ['pu', 'venue', 'users'],
   listEndpoint: '/venue/users',

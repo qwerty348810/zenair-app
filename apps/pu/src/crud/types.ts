@@ -27,8 +27,10 @@ export interface CrudField<TInput extends FieldValues> {
   imageShape?: 'square' | 'wide';
 }
 
-export interface CrudEditConfig<T, TUpdateInput extends FieldValues> {
-  schema: ZodType<TUpdateInput>;
+export interface CrudEditConfig<T, TUpdateInput extends FieldValues, TUpdateOutput extends FieldValues = TUpdateInput> {
+  // zod v4: input/output типы схемы разошлись на optional-полях, поэтому оба
+  // генерика задаются явно — input для формы, output для результата валидации.
+  schema: ZodType<TUpdateOutput, TUpdateInput>;
   endpoint: (item: T) => string;
   fields: CrudField<TUpdateInput>[];
   getDefaults: (item: T) => TUpdateInput;
@@ -41,14 +43,20 @@ export interface CrudDeleteConfig<T> {
   canDelete?: (item: T) => boolean;
 }
 
-export interface CrudConfig<T, TCreateInput extends FieldValues, TUpdateInput extends FieldValues = TCreateInput> {
+export interface CrudConfig<
+  T,
+  TCreateInput extends FieldValues,
+  TCreateOutput extends FieldValues = TCreateInput,
+  TUpdateInput extends FieldValues = TCreateInput,
+  TUpdateOutput extends FieldValues = TUpdateInput,
+> {
   title: string;
   // Ключ для TanStack Query — тот же принцип, что и в существующих
   // admin/venue-страницах apps/web (см. VenuesPage.tsx/InstallationWorksPage.tsx).
   queryKey: unknown[];
   listEndpoint: string;
   listResponseSchema: ZodType<T[]>;
-  createSchema: ZodType<TCreateInput>;
+  createSchema: ZodType<TCreateOutput, TCreateInput>;
   createEndpoint: string;
   createButtonLabel?: string;
   columns: CrudColumn<T>[];
@@ -57,11 +65,11 @@ export interface CrudConfig<T, TCreateInput extends FieldValues, TUpdateInput ex
   // text/password/number-инпуту (select с опциями, условная видимость по
   // watch() — см. VenuesPage.tsx "Каталог"/UsersPage.tsx "Роль"+"Заведение"
   // в apps/web). Рендерится в том же <form>, участвует в том же submit.
-  renderExtraCreateFields?: (form: UseFormReturn<TCreateInput>, items: T[] | undefined) => ReactNode;
+  renderExtraCreateFields?: (form: UseFormReturn<TCreateInput, unknown, TCreateOutput>, items: T[] | undefined) => ReactNode;
   getRowKey: (item: T) => string | number;
   // Инлайн-редактирование по клику «Изменить» — переключает строку в форму
   // с полями edit.fields, как в VenuesPage.tsx/InstallationWorksPage.tsx.
-  edit?: CrudEditConfig<T, TUpdateInput>;
+  edit?: CrudEditConfig<T, TUpdateInput, TUpdateOutput>;
   delete?: CrudDeleteConfig<T>;
   // Эскейп-хэтч для того, что не сводится к generic edit/delete (роль/
   // активность/self-lock и т.п., см. UsersPage.tsx в apps/web) — движок не

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { venueUpdateSchema, venueSchema, type Venue, type VenueUpdateInput } from '@zenair/shared';
+import { venueUpdateSchema, venueSchema, type Venue, type VenueUpdateInput, type VenueUpdateFormValues } from '@zenair/shared';
 import { useAuth } from '../../auth/AuthContext';
 import { useVenue } from '../../hooks/useVenue';
 import { apiFetch, ApiError } from '../../lib/api';
@@ -35,7 +35,7 @@ function VenueProfileForm({ venue }: { venue: Venue }) {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<VenueUpdateInput>({
+  } = useForm<VenueUpdateFormValues, unknown, VenueUpdateInput>({
     resolver: zodResolver(venueUpdateSchema),
     defaultValues: { name: venue.name, phone: venue.phone, address: venue.address ?? undefined, logoUrl: venue.logoUrl ?? undefined },
   });

@@ -10,6 +10,7 @@ import {
   roleSchema,
   type AdminUser,
   type AdminUserCreateInput,
+  type AdminUserCreateFormValues,
   type Venue,
   type Role,
 } from '@zenair/shared';
@@ -61,7 +62,7 @@ export default function UsersPage() {
     watch,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<AdminUserCreateInput>({ resolver: zodResolver(adminUserCreateSchema), defaultValues: { role: 'MANAGER' } });
+  } = useForm<AdminUserCreateFormValues, unknown, AdminUserCreateInput>({ resolver: zodResolver(adminUserCreateSchema), defaultValues: { role: 'MANAGER' } });
   const selectedRole = watch('role');
   const needsVenue = selectedRole === 'MANAGER' || selectedRole === 'CLIENT';
 

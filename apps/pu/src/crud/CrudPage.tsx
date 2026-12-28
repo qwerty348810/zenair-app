@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch, ApiError } from '../lib/api';
 import { ImageUploadField } from '../components/ImageUploadField';
-import type { CrudConfig, CrudField } from './types';
+import type { CrudConfig, CrudEditConfig, CrudField } from './types';
 
 // Универсальный список+форма-создания (+опционально инлайн-редактирование/
 // удаление), конфигурируемый декларативно — вместо того, чтобы в каждом
@@ -14,10 +14,16 @@ import type { CrudConfig, CrudField } from './types';
 // которых — этот самый повторяющийся код). Синглтон-формы (одна запись без
 // списка, как VenueProfilePage) через этот движок не заводим — им список
 // не нужен в принципе.
-export function CrudPage<T, TCreateInput extends FieldValues, TUpdateInput extends FieldValues = TCreateInput>({
+export function CrudPage<
+  T,
+  TCreateInput extends FieldValues,
+  TCreateOutput extends FieldValues = TCreateInput,
+  TUpdateInput extends FieldValues = TCreateInput,
+  TUpdateOutput extends FieldValues = TUpdateInput,
+>({
   config,
 }: {
-  config: CrudConfig<T, TCreateInput, TUpdateInput>;
+  config: CrudConfig<T, TCreateInput, TCreateOutput, TUpdateInput, TUpdateOutput>;
 }) {
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
@@ -33,7 +39,7 @@ export function CrudPage<T, TCreateInput extends FieldValues, TUpdateInput exten
     enabled: accessToken != null,
   });
 
-  const form = useForm<TCreateInput>({ resolver: zodResolver(config.createSchema) });
+  const form = useForm<TCreateInput, unknown, TCreateOutput>({ resolver: zodResolver(config.createSchema) });
   const {
     register,
     handleSubmit,
@@ -48,7 +54,7 @@ export function CrudPage<T, TCreateInput extends FieldValues, TUpdateInput exten
   };
 
   const createItem = useMutation({
-    mutationFn: async (input: TCreateInput) => {
+    mutationFn: async (input: TCreateOutput) => {
       await apiFetch(config.createEndpoint, {
         method: 'POST',
         body: JSON.stringify(input),
@@ -173,7 +179,7 @@ export function CrudPage<T, TCreateInput extends FieldValues, TUpdateInput exten
   );
 }
 
-function Row<T, TCreateInput extends FieldValues, TUpdateInput extends FieldValues>({
+function Row<T, TCreateInput extends FieldValues, TCreateOutput extends FieldValues, TUpdateInput extends FieldValues, TUpdateOutput extends FieldValues>({
   item,
   config,
   accessToken,
@@ -181,7 +187,7 @@ function Row<T, TCreateInput extends FieldValues, TUpdateInput extends FieldValu
   onEdit,
 }: {
   item: T;
-  config: CrudConfig<T, TCreateInput, TUpdateInput>;
+  config: CrudConfig<T, TCreateInput, TCreateOutput, TUpdateInput, TUpdateOutput>;
   accessToken: string | null;
   refresh: () => void;
   onEdit: () => void;
@@ -242,7 +248,7 @@ function Row<T, TCreateInput extends FieldValues, TUpdateInput extends FieldValu
   );
 }
 
-function EditRow<T, TUpdateInput extends FieldValues>({
+function EditRow<T, TUpdateInput extends FieldValues, TUpdateOutput extends FieldValues>({
   item,
   edit,
   colSpan,
@@ -251,7 +257,7 @@ function EditRow<T, TUpdateInput extends FieldValues>({
   onCancel,
 }: {
   item: T;
-  edit: NonNullable<CrudConfig<T, FieldValues, TUpdateInput>['edit']>;
+  edit: CrudEditConfig<T, TUpdateInput, TUpdateOutput>;
   colSpan: number;
   accessToken: string | null;
   onDone: () => void;
@@ -264,10 +270,10 @@ function EditRow<T, TUpdateInput extends FieldValues>({
     watch,
     setValue,
     formState: { isSubmitting },
-  } = useForm<TUpdateInput>({ resolver: zodResolver(edit.schema), defaultValues: edit.getDefaults(item) as never });
+  } = useForm<TUpdateInput, unknown, TUpdateOutput>({ resolver: zodResolver(edit.schema), defaultValues: edit.getDefaults(item) as never });
 
   const updateItem = useMutation({
-    mutationFn: async (input: TUpdateInput) => {
+    mutationFn: async (input: TUpdateOutput) => {
       await apiFetch(edit.endpoint(item), { method: 'PATCH', body: JSON.stringify(input), accessToken: accessToken ?? undefined });
     },
     onSuccess: onDone,

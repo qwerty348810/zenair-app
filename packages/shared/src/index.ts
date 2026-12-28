@@ -204,7 +204,8 @@ export const productListResponseSchema = z.array(productSchema);
 // Правка цены кондиционера из окна в КП (ADMIN/SUPER_ADMIN) — меняется только
 // цена конкретной строки Product (то есть меню одного заведения).
 export const productPriceUpdateSchema = z.object({
-  price: z.number({ invalid_type_error: 'Введите цену' }).min(0, 'Цена не может быть отрицательной'),
+  // zod v4: invalid_type_error упразднён, единый параметр error (строка или функция).
+  price: z.number({ error: 'Введите цену' }).min(0, 'Цена не может быть отрицательной'),
 });
 
 export type ProductPriceUpdateInput = z.infer<typeof productPriceUpdateSchema>;
@@ -243,6 +244,8 @@ export const installationWorkCreateSchema = z.object({
 
 export type InstallationWorkCreateInput = z.infer<typeof installationWorkCreateSchema>;
 
+export type InstallationWorkCreateFormValues = z.input<typeof installationWorkCreateSchema>;
+
 export const installationWorkUpdateSchema = z.object({
   title: z.string().min(1, 'Введите название').optional(),
   defaultPrice: z.number().min(0, 'Цена не может быть отрицательной').optional(),
@@ -250,6 +253,8 @@ export const installationWorkUpdateSchema = z.object({
 });
 
 export type InstallationWorkUpdateInput = z.infer<typeof installationWorkUpdateSchema>;
+
+export type InstallationWorkUpdateFormValues = z.input<typeof installationWorkUpdateSchema>;
 
 /**
  * Схемы Этапа 6 «Данные клиента». clientInputSchema — общая для формы в
@@ -702,6 +707,11 @@ export const venueCreateSchema = z.object({
 
 export type VenueCreateInput = z.infer<typeof venueCreateSchema>;
 
+// zod v4: у схем с optional-полями разошлись input и output типы. Формам RHF
+// нужна input-сторона (useForm<TFieldValues>), результат handleSubmit после
+// валидации — output-сторона (см. useForm<..., ..., ...> на страницах форм).
+export type VenueCreateFormValues = z.input<typeof venueCreateSchema>;
+
 export const venueUpdateSchema = z.object({
   name: z.string().min(1, 'Введите название').optional(),
   phone: z.string().min(1, 'Введите телефон').optional(),
@@ -711,6 +721,8 @@ export const venueUpdateSchema = z.object({
 });
 
 export type VenueUpdateInput = z.infer<typeof venueUpdateSchema>;
+
+export type VenueUpdateFormValues = z.input<typeof venueUpdateSchema>;
 
 // Ответ POST /api/images/upload (см. apps/api/src/images/router.ts) — просто
 // url загруженного файла, дальше он идёт как обычная строка в logoUrl через
@@ -764,6 +776,8 @@ export const adminUserCreateSchema = z
 
 export type AdminUserCreateInput = z.infer<typeof adminUserCreateSchema>;
 
+export type AdminUserCreateFormValues = z.input<typeof adminUserCreateSchema>;
+
 // Самообслуживание сотрудников заведения (Этап 11.5, см. ARCHITECTURE.md —
 // Часть с управлением заведением) — в отличие от adminUserCreateSchema нет
 // полей role/venueId: роль всегда CLIENT, заведение всегда своё, бэк берёт
@@ -782,6 +796,8 @@ export const venueUserCreateSchema = z.object({
 });
 
 export type VenueUserCreateInput = z.infer<typeof venueUserCreateSchema>;
+
+export type VenueUserCreateFormValues = z.input<typeof venueUserCreateSchema>;
 
 export const roleUpdateSchema = z.object({
   role: roleSchema,

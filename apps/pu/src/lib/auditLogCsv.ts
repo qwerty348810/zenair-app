@@ -24,8 +24,9 @@ export function buildAuditLogCsv(entries: AuditLogEntry[]): string {
     changesToText(entry.changes),
   ]);
   const body = [HEADER, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-  // BOM (﻿) — иначе Excel открывает кириллицу в UTF-8 CSV битыми
-  // символами, хотя браузеры и текстовые редакторы читают файл верно и без него.
+  // BOM (\uFEFF, он же EF BB BF в байтах) — иначе Excel открывает кириллицу в
+  // UTF-8 CSV битыми символами, хотя браузеры и текстовые редакторы читают
+  // файл верно и без него.
   return '﻿' + body;
 }
 

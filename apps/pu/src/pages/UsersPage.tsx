@@ -8,6 +8,7 @@ import {
   userStatusSchema,
   type AdminUser,
   type AdminUserCreateInput,
+  type AdminUserCreateFormValues,
   type Venue,
   type Role,
   type UserStatus,
@@ -52,7 +53,7 @@ function useAdminVenues() {
 export default function UsersPage() {
   const { data: venues } = useAdminVenues();
 
-  const config: CrudConfig<AdminUser, AdminUserCreateInput> = {
+  const config: CrudConfig<AdminUser, AdminUserCreateFormValues, AdminUserCreateInput> = {
     title: 'Пользователи',
     queryKey: ['pu', 'admin', 'users'],
     listEndpoint: '/admin/users',

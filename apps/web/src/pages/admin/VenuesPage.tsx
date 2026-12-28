@@ -9,7 +9,9 @@ import {
   venueSchema,
   type Venue,
   type VenueCreateInput,
+  type VenueCreateFormValues,
   type VenueUpdateInput,
+  type VenueUpdateFormValues,
 } from '@zenair/shared';
 import { useAuth } from '../../auth/AuthContext';
 import { apiFetch, ApiError } from '../../lib/api';
@@ -37,7 +39,7 @@ export default function VenuesPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<VenueCreateInput>({ resolver: zodResolver(venueCreateSchema) });
+  } = useForm<VenueCreateFormValues, unknown, VenueCreateInput>({ resolver: zodResolver(venueCreateSchema) });
 
   const createVenue = useMutation({
     mutationFn: async (input: VenueCreateInput): Promise<Venue> => {
@@ -168,7 +170,7 @@ function VenueRow({ venue }: { venue: Venue }) {
     register,
     handleSubmit,
     formState: { isSubmitting },
-  } = useForm<VenueUpdateInput>({
+  } = useForm<VenueUpdateFormValues, unknown, VenueUpdateInput>({
     resolver: zodResolver(venueUpdateSchema),
     defaultValues: { name: venue.name, phone: venue.phone, address: venue.address ?? undefined, logoUrl: venue.logoUrl ?? undefined },
   });

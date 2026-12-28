@@ -4,7 +4,9 @@ import {
   venueListResponseSchema,
   type Venue,
   type VenueCreateInput,
+  type VenueCreateFormValues,
   type VenueUpdateInput,
+  type VenueUpdateFormValues,
 } from '@zenair/shared';
 import { CrudPage } from '../crud/CrudPage';
 import type { CrudConfig } from '../crud/types';
@@ -14,7 +16,7 @@ import type { CrudConfig } from '../crud/types';
 // не сводящаяся к обычному текстовому полю, — «Каталог» (скопировать меню
 // у существующего заведения или начать с пустого), поэтому она уходит в
 // renderExtraCreateFields, а не в fields.
-const config: CrudConfig<Venue, VenueCreateInput, VenueUpdateInput> = {
+const config: CrudConfig<Venue, VenueCreateFormValues, VenueCreateInput, VenueUpdateFormValues, VenueUpdateInput> = {
   title: 'Заведения',
   queryKey: ['pu', 'venues'],
   listEndpoint: '/admin/venues',

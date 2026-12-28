@@ -8,6 +8,7 @@ import {
   adminUserListResponseSchema,
   type AdminUser,
   type VenueUserCreateInput,
+  type VenueUserCreateFormValues,
 } from '@zenair/shared';
 import { useAuth } from '../../auth/AuthContext';
 import { apiFetch, ApiError } from '../../lib/api';
@@ -38,7 +39,7 @@ export default function VenueUsersPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<VenueUserCreateInput>({ resolver: zodResolver(venueUserCreateSchema) });
+  } = useForm<VenueUserCreateFormValues, unknown, VenueUserCreateInput>({ resolver: zodResolver(venueUserCreateSchema) });
 
   const createUser = useMutation({
     mutationFn: async (input: VenueUserCreateInput): Promise<AdminUser> => {

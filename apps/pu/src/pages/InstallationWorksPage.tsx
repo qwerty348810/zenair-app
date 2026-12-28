@@ -4,7 +4,9 @@ import {
   installationWorkListResponseSchema,
   type InstallationWork,
   type InstallationWorkCreateInput,
+  type InstallationWorkCreateFormValues,
   type InstallationWorkUpdateInput,
+  type InstallationWorkUpdateFormValues,
 } from '@zenair/shared';
 import { CrudPage } from '../crud/CrudPage';
 import type { CrudConfig } from '../crud/types';
@@ -14,7 +16,13 @@ import type { CrudConfig } from '../crud/types';
 // основном приложении при построении КП) — create/edit/delete идут через
 // /admin/installation-works. Базовую строку («Монтаж оборудования»,
 // isBase) нельзя удалить — canDelete это учитывает, как раньше в WorkRow.
-const config: CrudConfig<InstallationWork, InstallationWorkCreateInput, InstallationWorkUpdateInput> = {
+const config: CrudConfig<
+  InstallationWork,
+  InstallationWorkCreateFormValues,
+  InstallationWorkCreateInput,
+  InstallationWorkUpdateFormValues,
+  InstallationWorkUpdateInput
+> = {
   title: 'Работы',
   queryKey: ['pu', 'installation-works'],
   listEndpoint: '/installation-works',
